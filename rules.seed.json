@@ -326,7 +326,8 @@
     "guard": {
       "kind": "manifest",
       "pattern": "\"@deepseek-ai/dsh-tools\"\\s*:",
-      "message": "profile 声明了核心包依赖，会加载出第二份 runtime"
+      "message": "profile 声明了核心包依赖，会加载出第二份 runtime",
+      "scope": "profile"
     },
     "severity": "fatal",
     "tags": [

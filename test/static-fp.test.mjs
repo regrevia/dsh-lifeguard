@@ -138,3 +138,56 @@ test('数组里两个同名工具仍然报重复', () => {
   });
   assert.ok(blocking(dir).some((item) => item.ruleId === 'P024'));
 });
+
+test('对象由 ...spread 拼出来的注册点不再报缺字段', () => {
+  const dir = plugin({
+    'index.js': [
+      "export const name = 'fixture';",
+      "export const inject = ['tools'];",
+      "const definition = { name: 'spread_tool', parameters: {}, output: { schema: {}, render: () => [] } };",
+      'export function apply(ctx) {',
+      '  const scoped = { ...definition, execute: async () => ({}) };',
+      '  ctx.tools.register(scoped);',
+      '}',
+    ].join('\n'),
+  });
+  assert.deepEqual(blocking(dir).map((item) => item.ruleId), []);
+});
+
+test('自带 package.json 的嵌套子应用按自己的模块类型判，不套宿主的 ESM 规则', () => {
+  const dir = plugin({
+    'index.js': 'export function apply() {}\n',
+    'runtime/app/package.json': JSON.stringify({ name: 'electron-app', main: 'main.js' }),
+    'runtime/app/main.js': "const { app } = require('electron');\napp.whenReady();\n",
+  });
+  assert.deepEqual(ids(dir).filter((id) => id === 'P016' || id === 'P017'), []);
+});
+
+test('方法体里的 await 不算顶层 await', () => {
+  const file = '/p/limit-scope.js';
+  const text = [
+    'export function limitContext(ctx, provider) {',
+    '  return provider.on("call", async () => {',
+    '    const resolved = await next();',
+    '    return resolved;',
+    '  });',
+    '}',
+  ].join('\n');
+  assert.equal(inspectText(text, file, { rel: 'limit-scope.js' }), null);
+});
+
+test('列 0 的顶层 await 仍然拦住', () => {
+  const found = inspectText('const provider = await import("./p.js");\n', '/p/index.js', { rel: 'index.js' });
+  assert.equal(found?.ruleId, 'P015');
+});
+
+test('bench / acceptance / skills 里的脚本是子进程，不套宿主进程规则', () => {
+  const dir = plugin({
+    'index.js': 'export function apply() {}\n',
+    'bench/setup.mjs': 'const mod = await import("./mod.mjs");\nprocess.exit(0);\n',
+    'acceptance/run.mjs': 'await main();\n',
+    'skills/render.mjs': 'await print();\n',
+  });
+  const hit = blocking(dir).filter((item) => /^(?:P0(?:14|15|18|19))$/.test(item.ruleId));
+  assert.deepEqual(hit.map((item) => item.ruleId), []);
+});

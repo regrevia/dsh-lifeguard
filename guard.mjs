@@ -43,6 +43,8 @@ function guardTargets(guard) {
   return SOURCE_EXT;
 }
 
+const NON_ACTIVATION = /^(?:scripts?|bin|tools|test|tests|__tests__|docs?|examples?|bench|benchmarks?|acceptance|skills?)(?:[/\\]|$)|(?:^|[/\\])(?:scripts?|bin|bench|benchmarks?|acceptance|skills?)(?:[/\\]|$)/;
+
 /**
  * @param {string} dir plugin source directory
  * @param {Array} rules lore rules (only those with `guard` and kind source-regex|manifest|config)
@@ -59,7 +61,20 @@ export function checkSource(dir, rules = []) {
   }
   if (!stat.isDirectory()) return [{ ruleId: 'dir', title: '不是目录', severity: 'lint', file: root, line: 0, message: `${root} 不是目录`, fix: '传插件源码目录' }];
 
-  const guarded = rules.filter((rule) => rule?.guard?.pattern && ['source-regex', 'manifest', 'config'].includes(rule.guard.kind));
+  /* Some rules are about a profile manifest, not about a plugin: R016 ("profile must not install a
+   * second copy of a core package") reads a plugin's own dependencies as if it were a profile. A
+   * directory only counts as a profile when its package.json marks it as one. */
+  const isProfile = (() => {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+      return Boolean(pkg && pkg.dsh && pkg.dsh.profile) && fs.existsSync(path.join(root, 'cordis.patch.yml'));
+    } catch {
+      return false;
+    }
+  })();
+  const PROFILE_SCOPED = new Set(['R016']);
+  const guarded = rules.filter((rule) => rule?.guard?.pattern && ['source-regex', 'manifest', 'config'].includes(rule.guard.kind))
+    .filter((rule) => (!(rule.guard.scope === 'profile' || PROFILE_SCOPED.has(rule.id)) || isProfile));
   if (!guarded.length) return findings;
 
   const files = walk(root);
@@ -368,6 +383,32 @@ function resolveModuleRel(root, spec) {
  * runs as its own child process at most, so a `process.exit` there cannot take the host down.
  * `null` means the graph could not be built — callers then keep the old whole-directory behaviour.
  */
+/**
+ * Client entries the host loads: `exports` subpaths that name a client half, or `pkg.client`.
+ * `src/client/*.tsx` helpers are compiled into that entry, so they are not entries themselves.
+ */
+function clientEntrySet(pkg) {
+  const out = new Set();
+  const add = (value) => {
+    if (typeof value !== 'string') return;
+    if (/\.d\.[cm]?ts$/.test(value)) return;
+    if (!/^\.\.?\//.test(value)) return;
+    out.add(path.normalize(value.replace(/^\.\//, '')));
+  };
+  const collect = (value) => {
+    if (typeof value === 'string') add(value);
+    else if (value && typeof value === 'object') for (const inner of Object.values(value)) collect(inner);
+  };
+  add(pkg?.client);
+  const field = pkg?.exports;
+  if (field && typeof field === 'object' && !Array.isArray(field)) {
+    for (const [key, value] of Object.entries(field)) {
+      if (/client|browser|web/i.test(key)) collect(value);
+    }
+  }
+  return out;
+}
+
 function hostModuleSet(root, files, pkg, patchText) {
   const present = new Set(files.map((file) => path.normalize(path.relative(root, file))));
   const roots = new Set();
@@ -424,6 +465,24 @@ export function topLevelThrow(text) {
   for (let at = 0; at < lines.length; at += 1) {
     const line = lines[at];
     if (depth === 0 && /^\s*(?:export\s+)?(?:async\s+)?throw\b/.test(line)) return { line: at + 1, text: line.trim() };
+    for (const ch of line) {
+      if (ch === '{') depth += 1;
+      else if (ch === '}') depth = Math.max(0, depth - 1);
+    }
+  }
+  return null;
+}
+
+export function topLevelAwait(text) {
+  const lines = text.split('\n');
+  let depth = 0;
+  for (let at = 0; at < lines.length; at += 1) {
+    const line = lines[at];
+    if (depth === 0) {
+      const statement = /^(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=\s*await\b|^(?:export\s+)?await\b/.test(line);
+      const notInFunction = !/=>/.test(line) && !/for\s+await\b/.test(line) && !/\bfunction\b/.test(line);
+      if (statement && notInFunction) return { line: at + 1 };
+    }
     for (const ch of line) {
       if (ch === '{') depth += 1;
       else if (ch === '}') depth = Math.max(0, depth - 1);
@@ -714,7 +773,7 @@ export function preflight(dir, options = {}) {
         /* insert rows are positional groups; nothing to verify beyond YAML shape */
       }
     });
-    const patchNames = [...patchText.matchAll(/^\s*name:\s*([^\s#]+)/gm)].map((m) => m[1]);
+    const patchNames = [...patchText.matchAll(/^\s*name:\s*(['"]?)([^\s#'"]+)\1/gm)].map((m) => m[2]);
     for (const name of patchNames) {
       const known = name === pkg.name || Boolean(pkg.dependencies?.[name] || pkg.devDependencies?.[name] || pkg.peerDependencies?.[name]);
       if (!known) findings.push(finding('boot', 'P010', 'patch 引用了没有声明的包', 'cordis.patch.yml', 0, `name: ${name} 不在依赖里`, `把它加进 dependencies，或确认包名`));
@@ -727,12 +786,15 @@ export function preflight(dir, options = {}) {
   const files = walk(root).filter((file) => SOURCE_EXT.test(file));
   const entryFiles = files
     .map((file) => path.relative(root, file))
-    .filter((rel) => /(?:^|[\/\\])(?:index|main|client|server|plugin)\.(?:mjs|cjs|js|ts)$/.test(rel) || exportEntries.some(([, target]) => path.normalize(target).replace(/^\.\//, '') === rel))
+    /* A nested `src/.../index.ts` is transpiled before it ships and never loaded as-is, so only
+     * plain JS nested modules are syntax-checked; the root entry may legitimately still be TS. */
+    .filter((rel) => /^(?:index|main|client|server|plugin)\.(?:mjs|cjs|js|ts)$/.test(rel) || (/(?:^|[/\\])(?:index|main|client|server|plugin)\.(?:mjs|cjs|js|jsx)$/.test(rel)) || exportEntries.some(([, target]) => path.normalize(target).replace(/^\.\//, '') === rel))
     .slice(0, 20);
   findings.push(...syntaxFindings(root, entryFiles, options));
 
   const toolNames = new Map();
   const hostSet = hostModuleSet(root, files, pkg, patchText);
+  const clientEntries = clientEntrySet(pkg);
   /* Services a plugin declares via inject=[...] are legal to touch; reading them is not a fallback bug. */
   const injected = new Set();
   for (const file of files) {
@@ -750,19 +812,27 @@ export function preflight(dir, options = {}) {
     const raw = readText(file);
     if (raw == null) continue;
     const text = stripNoise(raw);
-    const isClient = /(?:^|[/\\])(?:client|web|ui)(?:[/\\]|\.)/.test(rel);
+    /* P020 asks whether the *declared* client entry exports an activation hook; a compiled
+     * bundle (`__ModuleLoader__.load`) is a factory already, and helper modules inside
+     * `src/client/` are compiled into the entry rather than loaded on their own. */
+    const isClient = clientEntries.size
+      ? clientEntries.has(path.normalize(rel)) && !/__ModuleLoader__\s*\.\s*load/.test(text)
+      : /^client\.(?:mjs|cjs|js|jsx|ts|tsx)$/.test(rel);
     /* Only modules the loader evaluates inside the host can crash it; a shebang script is a CLI. */
     const reachable = hostSet == null
       ? !/^(?:scripts|bin|tools|examples|skill[/\\]scripts)[/\\]/.test(rel)
       : hostSet.has(path.normalize(rel));
     const pluginLoaded = reachable && !/^#!/.test(raw.slice(0, 400).trimStart());
 
+    if (NON_ACTIVATION.test(rel)) continue;
+
     const topThrow = topLevelThrow(text);
     if (topThrow) {
       findings.push(finding('boot', 'P014', '模块顶层有 throw', rel, topThrow.line, '顶层抛错会让整个插件激活失败', '挪进 apply() 或包 try/catch'));
     }
-    if (/(^|\n)\s*(?:export\s+)?(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=\s*await\s/m.test(text.split('\n').slice(0, 8).join('\n'))) {
-      findings.push(finding('boot', 'P015', '模块顶层有裸 await', rel, 1, '`type: module` 顶层 await 会拖住 loader 并让激活顺序不可预测', '挪进 apply() 里的异步初始化'));
+    const topAwait = topLevelAwait(text);
+    if (topAwait) {
+      findings.push(finding('boot', 'P015', '模块顶层有裸 await', rel, topAwait.line, '`type: module` 顶层 await 会拖住 loader 并让激活顺序不可预测', '挪进 apply() 里的异步初始化'));
     }
     /* createRequire() is the sanctioned way to keep a require in ESM, including a local `require` binding. */
     const bareRequire = /\brequire\s*\(/.exec(text);
@@ -798,9 +868,11 @@ export function preflight(dir, options = {}) {
       for (const object of objects) {
         const body = object.body;
         const at = lineOf(text, object.start);
+        /* `...definition` re-exports the fields from somewhere else: absent here is not absent. */
+        const hidden = /\.\.\./.test(body);
         const nameMatch = /name\s*:\s*['"`]([^'"`]+)['"`]/.exec(body);
         const name = nameMatch ? nameMatch[1] : null;
-        if (!name) findings.push(finding('fatal', 'P022', 'tools.register 缺 name', rel, at, '工具有 name 才能在 listTools 里出现', '补 name'));
+        if (!name && !hidden) findings.push(finding('fatal', 'P022', 'tools.register 缺 name', rel, at, '工具有 name 才能在 listTools 里出现', '补 name'));
         else {
           if (!TOOL_NAME_RE.test(name)) findings.push(finding('lint', 'P023', '工具名不合规范', rel, at, `${name} 应为小写+下划线`, '改名'));
           if (toolNames.has(name)) findings.push(finding('fatal', 'P024', '工具名重复', rel, at, `${name} 已在 ${toolNames.get(name)} 注册过`, '同一名字只能注册一次'));
@@ -812,8 +884,8 @@ export function preflight(dir, options = {}) {
           if (!/\bschema\s*:/.test(body)) findings.push(finding('fatal', 'P026', 'output 缺 schema', rel, at, 'output.schema 是必填', '补 schema: { type: "object", properties: {...} }'));
           if (!/\brender\s*:/.test(body)) findings.push(finding('fatal', 'P027', 'output 缺 render', rel, at, 'output.render 是必填函数', '补 render: (_args, value) => [{ type: "text", text }]'));
         }
-        if (!/\bparameters\s*:/.test(body)) findings.push(finding('lint', 'P028', '工具没声明 parameters', rel, at, `工具 ${name || '(无名)'} 缺参数 schema，模型看不到入参`, '补 parameters: { type: "object", properties: {...} }'));
-        if (!/\bexecute\s*:/.test(body) && !/\bhandler\s*:/.test(body)) findings.push(finding('fatal', 'P029', '工具没有 execute', rel, at, `工具 ${name || '(无名)'} 没有可调用的实现`, '补 execute: async (args) => ...'));
+        if (!hidden && !/\bparameters\s*:/.test(body)) findings.push(finding('lint', 'P028', '工具没声明 parameters', rel, at, `工具 ${name || '(无名)'} 缺参数 schema，模型看不到入参`, '补 parameters: { type: "object", properties: {...} }'));
+        if (!hidden && !/\bexecute\s*:/.test(body) && !/\bhandler\s*:/.test(body)) findings.push(finding('fatal', 'P029', '工具没有 execute', rel, at, `工具 ${name || '(无名)'} 没有可调用的实现`, '补 execute: async (args) => ...'));
       }
     }
 
