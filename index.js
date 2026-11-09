@@ -1047,7 +1047,10 @@ export function apply(ctx, config = {}) {
       const dir = String(args?.dir ?? '');
       if (!path.isAbsolute(dir)) return { text: '需要绝对路径。' };
       const { checkSource, preflight, renderAll } = await import('./guard.mjs');
-      const findings = [...preflight(dir), ...checkSource(dir, readRules(home))];
+      const { mergeJudge } = await import('./lib/judge.mjs');
+      /* Same composition as `cli.mjs check`: the shared per-file judgement supersedes the older
+       * lint rule ids (R005/R011/R012/...), so the tool cannot report a shape the runtime allows. */
+      const findings = mergeJudge(dir, [...preflight(dir), ...checkSource(dir, readRules(home))]);
       const blocking = findings.filter((item) => item.severity === 'fatal' || item.severity === 'boot').length;
       return { text: renderAll(findings, dir), findings: findings.length, blocking };
     },

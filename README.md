@@ -73,9 +73,10 @@ live 面 = profile 目录本身 + profile 里所有插件源码（含 `link:` �
 
 - 模块顶层 `throw` / 裸 `await`（P014/P015）
 - ESM 里 `require`（P016）、`__dirname`/`__filename`（P017）
-- 插件 `process.exit`（P018）、接管 `SIGINT`/`SIGTERM`（P019）
+- 插件 `process.exit`（P018）、接管 `SIGINT`/`SIGTERM`（P019）——只对**宿主会加载的模块**判：从 `main` / `exports` / patch 入口顺着相对 import 走一遍，走到的文件才算；`scripts/`、`bin/` 里的渲染脚本、带 shebang 的一次性 CLI 是子进程，退出它杀不掉宿主，不报
 - patch 重复 id（P009）、patch 引用的包没声明（P010）、包结构缺失（P001/P002/P005/P007/P008）
 - 装前还有 `node --check` 的语法闸（P013）、`tools.register` 没闭合（P021）
+- `tools.register` 的字段契约（P022/P025/P026/P027/P029）：先把实参解析成对象字面量——`register(tool)`、`const TOOLS = [a, b]` + `for (const t of TOOLS) register(t)`、`register(withOutput({...}))` 都跟着解。解不出来（import 来的值、`...` 展开、函数返回值）就**不判**，不拿「没看见」当「没写」
 - 配置里写明文凭据
 
 放行：读文件、看日志、搜索、改不相关项目、改开发副本、跑测试、以及 live 插件里**正常**的改动（加函数、改文案、调参数）。宁可漏拦，也不拦正常开发——被拦的会话必须能继续改自己的代码。

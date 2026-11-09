@@ -185,17 +185,224 @@ function toolRegistrations(text) {
     const open = text.indexOf('(', m.index);
     const close = matchParen(text, open);
     if (close === -1) {
-      out.push({ start: m.index, end: text.length, body: text.slice(m.index), broken: true });
+      out.push({ start: m.index, end: text.length, open, close: -1, body: text.slice(m.index), broken: true });
       break;
     }
-    out.push({ start: m.index, end: close, body: text.slice(m.index, close + 1), broken: false });
+    out.push({ start: m.index, end: close, open, close, body: text.slice(m.index, close + 1), broken: false });
     re.lastIndex = close + 1;
   }
   return out;
 }
 
+/** Bracket matching depth-1 split for `[...]` — the shape a tool array constant is written in. */
+function matchBrace(text, start) {
+  let depth = 0;
+  let quote = null;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') i += 1;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+    else if (ch === '/' && text[i + 1] === '/') {
+      const end = text.indexOf('\n', i);
+      i = end === -1 ? text.length : end;
+    } else if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? text.length : end + 1;
+    } else if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (!depth) return i;
+    }
+  }
+  return -1;
+}
+
+function skipSpace(text, index) {
+  let i = index;
+  while (i < text.length && /\s/.test(text[i])) i += 1;
+  return i;
+}
+
+const IDENT_TOKEN = /^[A-Za-z_$][\w$]*/;
+
+function objectLiteralAt(text, index) {
+  const at = skipSpace(text, index);
+  if (text[at] !== '{') return null;
+  const close = matchBrace(text, at);
+  return close === -1 ? null : { body: text.slice(at, close + 1), start: at, end: close };
+}
+
+/** Top-level element spans of an array literal beginning at `index`; null when it is not one. */
+function arrayElementsAt(text, index) {
+  const at = skipSpace(text, index);
+  if (text[at] !== '[') return null;
+  const items = [];
+  let depth = 0;
+  let quote = null;
+  let from = at + 1;
+  for (let i = at; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') i += 1;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '/') {
+      const end = text.indexOf('\n', i);
+      i = end === -1 ? text.length : end;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? text.length : end + 1;
+      continue;
+    }
+    if (ch === '(' || ch === '{' || ch === '[') depth += 1;
+    else if (ch === ')' || ch === '}' || ch === ']') {
+      depth -= 1;
+      if (!depth && ch === ']') {
+        const item = text.slice(from, i).trim();
+        if (item) items.push({ start: from, end: i });
+        return items;
+      }
+    } else if (ch === ',' && depth === 1) {
+      if (text.slice(from, i).trim()) items.push({ start: from, end: i });
+      from = i + 1;
+    }
+  }
+  return null;
+}
+
+function constInitAt(text, name) {
+  const escaped = name.replace(/\$/g, '\\$');
+  const re = new RegExp(`(?:^|[^\\w$.])(?:const|let|var)\\s+${escaped}\\s*=\\s*`, 'g');
+  let at = null;
+  let m;
+  while ((m = re.exec(text))) at = m.index + m[0].length;
+  return at;
+}
+
+/** A `for (const t of TOOLS)` binding has no `const t = ...`; the elements come from the iterable. */
+function forOfSourceAt(text, name) {
+  const re = new RegExp(`for\\s*\\(\\s*(?:const|let|var)\\s+${name.replace(/\$/g, '\\$')}\\s+of\\s+`, 'g');
+  const m = re.exec(text);
+  return m ? m.index + m[0].length : null;
+}
+
+/**
+ * Object literals a single registration ultimately passes to tools.register.
+ * Resolves `{...}`, `tools.register(someConst)`, and `for (const t of TOOLS) tools.register(t)`
+ * including array/member aliases. `null` means the argument is computed somewhere this checker
+ * cannot see (imported value, spread, call result) — in that case the contract is unknowable
+ * statically, and guessing is exactly how packaged plugins got 33 false fatals.
+ */
+function registrationObjects(text, index, depth = 0, seen = new Set()) {
+  if (depth > 5) return null;
+  const at = skipSpace(text, index);
+  const literal = objectLiteralAt(text, at);
+  if (literal) return [{ ...literal, wrapped: false }];
+  const wrapped = /^with(?:Tool)?Output\s*\(/.exec(text.slice(at, at + 64));
+  if (wrapped) {
+    const paren = text.indexOf('(', at);
+    const close = matchParen(text, paren);
+    if (close === -1) return null;
+    const inner = registrationObjects(text, paren + 1, depth + 1, seen);
+    return inner ? inner.map((item) => ({ ...item, wrapped: true })) : null;
+  }
+  const array = arrayElementsAt(text, at);
+  if (array) {
+    const out = [];
+    for (const item of array) {
+      if (text.slice(item.start, item.end).trim().startsWith('...')) return null;
+      const inner = registrationObjects(text, item.start, depth + 1, seen);
+      if (!inner) return null;
+      out.push(...inner);
+    }
+    return out.length ? out : null;
+  }
+  const token = IDENT_TOKEN.exec(text.slice(at, at + 128));
+  if (!token) return null;
+  const name = token[0];
+  if (seen.has(name)) return null;
+  seen.add(name);
+  const init = constInitAt(text, name);
+  if (init != null) {
+    const resolved = registrationObjects(text, init, depth + 1, seen);
+    if (resolved) return resolved;
+  }
+  const iterable = forOfSourceAt(text, name);
+  if (iterable != null) return registrationObjects(text, iterable, depth + 1, seen);
+  return null;
+}
+
 function finding(severity, ruleId, title, file, line, message, fix) {
   return { severity, ruleId, title, file, line, message, fix };
+}
+
+const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)['"](\.[^'"]+)['"]/g;
+
+function resolveModuleRel(root, spec) {
+  const candidates = [spec, `${spec}.js`, `${spec}.mjs`, `${spec}.cjs`, `${spec}.ts`, `${spec}.tsx`, `${spec}/index.js`, `${spec}/index.mjs`];
+  for (const candidate of candidates) {
+    const rel = path.normalize(candidate).replace(/^\.\//, '');
+    try {
+      if (fs.statSync(path.join(root, candidate)).isFile()) return rel;
+    } catch {
+      /* try the next extension */
+    }
+  }
+  return null;
+}
+
+/**
+ * Files the loader actually evaluates inside the host process: the package entry, followed
+ * through relative imports. Anything outside that set (scripts/, render CLIs, build helpers)
+ * runs as its own child process at most, so a `process.exit` there cannot take the host down.
+ * `null` means the graph could not be built — callers then keep the old whole-directory behaviour.
+ */
+function hostModuleSet(root, files, pkg, patchText) {
+  const present = new Set(files.map((file) => path.normalize(path.relative(root, file))));
+  const roots = new Set();
+  const addEntry = (spec) => {
+    if (typeof spec !== 'string') return;
+    const rel = resolveModuleRel(root, spec.replace(/^\.\//, ''));
+    if (rel && present.has(rel)) roots.add(rel);
+  };
+  for (const key of ['main', 'module']) addEntry(pkg?.[key]);
+  const walkExports = (value) => {
+    if (typeof value === 'string') addEntry(value);
+    else if (value && typeof value === 'object') for (const nested of Object.values(value)) walkExports(nested);
+  };
+  walkExports(pkg?.exports);
+  for (const file of files) {
+    const rel = path.normalize(path.relative(root, file));
+    if (/^(?:index|main|client|server|plugin)\.(?:mjs|cjs|js|ts)$/.test(rel)) roots.add(rel);
+  }
+  /* patch rows carry the runtime module path next to id/name in some bundles */
+  for (const m of (patchText || '').matchAll(/^\s*(?:main|path|entry):\s*['"]?([^\s'"#]+)['"]?\s*$/gm)) addEntry(m[1]);
+  if (!roots.size) return null;
+  const reachable = new Set();
+  const queue = [...roots];
+  while (queue.length) {
+    const rel = queue.pop();
+    if (reachable.has(rel)) continue;
+    reachable.add(rel);
+    const text = readText(path.join(root, rel));
+    if (text == null) continue;
+    for (const m of text.matchAll(RELATIVE_IMPORT)) {
+      const target = resolveModuleRel(root, path.posix.join(path.posix.dirname(rel.split(path.sep).join('/')), m[1]));
+      if (target && present.has(target) && !reachable.has(target)) queue.push(target);
+    }
+  }
+  return reachable;
 }
 
 /** Blank out comments, string literals and regex literals so pattern checks do not fire on
@@ -525,12 +732,30 @@ export function preflight(dir, options = {}) {
   findings.push(...syntaxFindings(root, entryFiles, options));
 
   const toolNames = new Map();
+  const hostSet = hostModuleSet(root, files, pkg, patchText);
+  /* Services a plugin declares via inject=[...] are legal to touch; reading them is not a fallback bug. */
+  const injected = new Set();
+  for (const file of files) {
+    const raw = readText(file);
+    if (raw == null) continue;
+    for (const m of raw.matchAll(/inject\s*[=:]\s*\[([^\]]*)\]/g)) {
+      for (const q of m[1].matchAll(/['"`]([\w.-]+)['"`]/g)) injected.add(q[1]);
+    }
+  }
+  for (const m of (patchText || '').matchAll(/inject\s*:\s*\[([^\]]*)\]/g)) {
+    for (const q of m[1].matchAll(/['"`]?([\w.-]+)['"`]?/g)) if (q[1] && q[1] !== 'true') injected.add(q[1]);
+  }
   for (const file of files) {
     const rel = path.relative(root, file) || file;
     const raw = readText(file);
     if (raw == null) continue;
     const text = stripNoise(raw);
     const isClient = /(?:^|[/\\])(?:client|web|ui)(?:[/\\]|\.)/.test(rel);
+    /* Only modules the loader evaluates inside the host can crash it; a shebang script is a CLI. */
+    const reachable = hostSet == null
+      ? !/^(?:scripts|bin|tools|examples|skill[/\\]scripts)[/\\]/.test(rel)
+      : hostSet.has(path.normalize(rel));
+    const pluginLoaded = reachable && !/^#!/.test(raw.slice(0, 400).trimStart());
 
     const topThrow = topLevelThrow(text);
     if (topThrow) {
@@ -548,46 +773,55 @@ export function preflight(dir, options = {}) {
     if (/\b__dirname\b|\b__filename\b/.test(text) && /(^|\n)\s*import\s/.test(text)) {
       findings.push(finding('fatal', 'P017', 'ESM 文件里用了 __dirname/__filename', rel, lineOf(text, text.search(/__dirname|__filename/)), 'ESM 里这两个不存在', '用 import.meta.url + fileURLToPath'));
     }
-    if (/process\.exit\s*\(/.test(text)) {
+    if (pluginLoaded && /process\.exit\s*\(/.test(text)) {
       findings.push(finding('fatal', 'P018', '插件调用了 process.exit', rel, lineOf(text, text.search(/process\.exit\s*\(/)), '插件退出会带走整个宿主进程', '交给宿主退出，不要在插件里 exit'));
     }
-    if (/process\.on\s*\(\s*['"](?:exit|SIGTERM|SIGINT)['"]/.test(text)) {
+    if (pluginLoaded && /process\.on\s*\(\s*['"](?:exit|SIGTERM|SIGINT)['"]/.test(text)) {
       findings.push(finding('fatal', 'P019', '插件接管了宿主退出信号', rel, lineOf(text, text.search(/process\.on\s*\(\s*['"](?:exit|SIGTERM|SIGINT)/)), '抢退出信号会和宿主的清理打架', '用 ctx.effect 的 disposer 做清理'));
     }
     if (isClient && !/(?:^|\n)\s*(?:export\s+)?(?:async\s+)?function\s+(?:apply|activate)\b/.test(text) && !/(?:^|\n)\s*(?:apply|activate)\s*\(/.test(text) && !/ctx\.effect\s*\(/.test(text)) {
       findings.push(finding('boot', 'P020', 'client 入口没有 apply/activate', rel, 1, 'client 插件没导出激活入口时 boot 会整体失败', '导出 apply(ctx) 或在 ctx.effect 里注册'));
     }
 
-    /* tools.register contract — the exact shape that killed this session's activation */
-    for (const call of toolRegistrations(text)) {
+    /* tools.register contract — judge only the object shape this file actually shows */
+    for (const call of pluginLoaded ? toolRegistrations(text) : []) {
       const line = lineOf(text, call.start);
-      const rawBody = raw.slice(call.start, call.end + 1);
       if (call.broken) {
         findings.push(finding('fatal', 'P021', 'tools.register 调用没闭合', rel, line, '括号没配对，loader 读到的是残缺对象', '补全括号'));
         continue;
       }
-      const nameMatch = /name\s*:\s*['"`]([^'"`]+)['"`]/.exec(rawBody);
-      const name = nameMatch ? nameMatch[1] : null;
-      if (!name) findings.push(finding('fatal', 'P022', 'tools.register 缺 name', rel, line, '工具有 name 才能在 listTools 里出现', '补 name'));
-      else {
-        if (!TOOL_NAME_RE.test(name)) findings.push(finding('lint', 'P023', '工具名不合规范', rel, line, `${name} 应为小写+下划线`, '改名'));
-        if (toolNames.has(name)) findings.push(finding('fatal', 'P024', '工具名重复', rel, line, `${name} 已在 ${toolNames.get(name)} 注册过`, '同一名字只能注册一次'));
-        else toolNames.set(name, `${rel}:${line}`);
+      /* match against the raw text: stripNoise blanks string literals, and `name` is one */
+      const objects = registrationObjects(raw, call.open + 1);
+      /* A computed argument (imported value, spread, call result) hides the real contract —
+         report nothing instead of inventing "missing name/output/execute" for it. */
+      if (!objects) continue;
+      for (const object of objects) {
+        const body = object.body;
+        const at = lineOf(text, object.start);
+        const nameMatch = /name\s*:\s*['"`]([^'"`]+)['"`]/.exec(body);
+        const name = nameMatch ? nameMatch[1] : null;
+        if (!name) findings.push(finding('fatal', 'P022', 'tools.register 缺 name', rel, at, '工具有 name 才能在 listTools 里出现', '补 name'));
+        else {
+          if (!TOOL_NAME_RE.test(name)) findings.push(finding('lint', 'P023', '工具名不合规范', rel, at, `${name} 应为小写+下划线`, '改名'));
+          if (toolNames.has(name)) findings.push(finding('fatal', 'P024', '工具名重复', rel, at, `${name} 已在 ${toolNames.get(name)} 注册过`, '同一名字只能注册一次'));
+          else toolNames.set(name, `${rel}:${at}`);
+        }
+        const hasOutput = object.wrapped || /\boutput\s*:/.test(body) || /\.\.\./.test(body);
+        if (!hasOutput) findings.push(finding('fatal', 'P025', '工具没声明 output', rel, at, `工具 ${name || '(无名)'} 缺 output { schema, render }，激活会抛 TypeError`, '加 output: { schema, render: (_args, value) => [...] }'));
+        else if (/\boutput\s*:/.test(body)) {
+          if (!/\bschema\s*:/.test(body)) findings.push(finding('fatal', 'P026', 'output 缺 schema', rel, at, 'output.schema 是必填', '补 schema: { type: "object", properties: {...} }'));
+          if (!/\brender\s*:/.test(body)) findings.push(finding('fatal', 'P027', 'output 缺 render', rel, at, 'output.render 是必填函数', '补 render: (_args, value) => [{ type: "text", text }]'));
+        }
+        if (!/\bparameters\s*:/.test(body)) findings.push(finding('lint', 'P028', '工具没声明 parameters', rel, at, `工具 ${name || '(无名)'} 缺参数 schema，模型看不到入参`, '补 parameters: { type: "object", properties: {...} }'));
+        if (!/\bexecute\s*:/.test(body) && !/\bhandler\s*:/.test(body)) findings.push(finding('fatal', 'P029', '工具没有 execute', rel, at, `工具 ${name || '(无名)'} 没有可调用的实现`, '补 execute: async (args) => ...'));
       }
-      const hasOutput = /\boutput\s*:/.test(call.body) || /\bwith(?:Tool)?Output\s*\(/.test(call.body) || /\.\.\./.test(call.body);
-      if (!hasOutput) findings.push(finding('fatal', 'P025', '工具没声明 output', rel, line, `工具 ${name || '(无名)'} 缺 output { schema, render }，激活会抛 TypeError`, '加 output: { schema, render: (_args, value) => [...] }'));
-      else if (/\boutput\s*:/.test(call.body)) {
-        if (!/\bschema\s*:/.test(call.body)) findings.push(finding('fatal', 'P026', 'output 缺 schema', rel, line, 'output.schema 是必填', '补 schema: { type: "object", properties: {...} }'));
-        if (!/\brender\s*:/.test(call.body)) findings.push(finding('fatal', 'P027', 'output 缺 render', rel, line, 'output.render 是必填函数', '补 render: (_args, value) => [{ type: "text", text }]'));
-      }
-      if (!/\bparameters\s*:/.test(call.body)) findings.push(finding('lint', 'P028', '工具没声明 parameters', rel, line, `工具 ${name || '(无名)'} 缺参数 schema，模型看不到入参`, '补 parameters: { type: "object", properties: {...} }'));
-      if (!/\bexecute\s*:/.test(call.body) && !/\bhandler\s*:/.test(call.body)) findings.push(finding('fatal', 'P029', '工具没有 execute', rel, line, `工具 ${name || '(无名)'} 没有可调用的实现`, '补 execute: async (args) => ...'));
     }
 
     /* services: plain property reads throw on undeclared services */
-    const serviceReads = [...text.matchAll(/ctx\.([a-z][A-Za-z0-9_]*)\b(?!\s*\))/g)]
+    const serviceReads = pluginLoaded ? [...text.matchAll(/ctx\.([a-z][A-Za-z0-9_]*)\b(?!\s*\))/g)]
       .map((m) => m[1])
-      .filter((key) => !['effect', 'get', 'set', 'on', 'off', 'emit', 'inject', 'logger', 'root', 'scope', 'plugin', 'dispose', 'start', 'stop', 'emitEvent', 'slots'].includes(key));
+      .filter((key) => !['effect', 'get', 'set', 'on', 'off', 'emit', 'inject', 'logger', 'root', 'scope', 'plugin', 'dispose', 'start', 'stop', 'emitEvent', 'slots'].includes(key) && !injected.has(key))
+      : [];
     if (serviceReads.length && !/try\s*\{/.test(text) && !/ctx\.get\s*\(/.test(text)) {
       findings.push(finding('boot', 'P030', '直接读 ctx 服务但没有兜底', rel, 1, `读了 ${[...new Set(serviceReads)].slice(0, 3).join('、')}；服务未声明时读取会抛错`, '用 try/catch 或 ctx.get(name) 读服务'));
     }
