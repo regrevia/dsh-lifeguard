@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { preflight } from '../guard.mjs';
-import { inspectText } from '../lib/judge.mjs';
+import { inspectText, judgeDir } from '../lib/judge.mjs';
 
 function plugin(files, pkg = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cl-static-'));
@@ -190,4 +190,43 @@ test('bench / acceptance / skills 里的脚本是子进程，不套宿主进程�
   });
   const hit = blocking(dir).filter((item) => /^(?:P0(?:14|15|18|19))$/.test(item.ruleId));
   assert.deepEqual(hit.map((item) => item.ruleId), []);
+});
+
+
+test('宿主不加载的根级验收脚本：顶层 await 与 process.exit 不算崩溃', () => {
+  const dir = plugin({
+    'index.js': "export const name = 'fixture';\nexport function apply() {}\n",
+    'e2e.mjs': "#!/usr/bin/env node\nconst r = await fetch('http://127.0.0.1:1/state');\nif (!r.ok) process.exit(1);\n",
+    'tts/check.mjs': "const body = await fetch('http://127.0.0.1:1/tts');\nprocess.on('SIGINT', () => process.exit(0));\n",
+  });
+  const hostile = new Set(['P014', 'P015', 'P018', 'P019']);
+  assert.deepEqual(judgeDir(dir).map((item) => item.ruleId).filter((id) => hostile.has(id)), []);
+  assert.deepEqual(preflight(dir).map((item) => item.ruleId).filter((id) => hostile.has(id)), []);
+});
+
+test('宿主真正加载的入口仍有顶层裸 await', () => {
+  const dir = plugin({ 'index.js': "await Promise.resolve();\nexport const name = 'fixture';\n" });
+  const found = blocking(dir).filter((item) => item.ruleId === 'P015');
+  assert.equal(found.length, 1);
+  assert.ok(judgeDir(dir).some((item) => item.ruleId === 'P015'));
+});
+
+test('.cjs 永远按 CommonJS 判，不因上层 type: module 报 P016', () => {
+  const dir = plugin({
+    'index.js': "export const name = 'fixture';\n",
+    'launch.cjs': "const z = require('node:zlib');\nmodule.exports = z;\n",
+  });
+  assert.equal(preflight(dir).filter((item) => item.ruleId === 'P016').length, 0);
+  assert.equal(judgeDir(dir).filter((item) => item.ruleId === 'P016').length, 0);
+});
+
+test('bundle 的 patch 引用宿主包只给 lint，不挡安装', () => {
+  const dir = plugin({
+    'index.js': "export const name = 'fixture';\n",
+    'cordis.patch.yml': "- insert:\n    - id: envoy-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config: {}\n",
+  }, { dsh: { bundle: { patch: './cordis.patch.yml' } } });
+  const fromGuard = preflight(dir).filter((item) => item.ruleId === 'P010');
+  assert.equal(fromGuard.length, 1);
+  assert.equal(fromGuard[0].severity, 'lint');
+  assert.equal(judgeDir(dir).filter((item) => item.ruleId === 'P010').length, 0);
 });

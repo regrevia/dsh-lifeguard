@@ -409,7 +409,7 @@ function clientEntrySet(pkg) {
   return out;
 }
 
-function hostModuleSet(root, files, pkg, patchText) {
+export function hostModuleSet(root, files, pkg, patchText) {
   const present = new Set(files.map((file) => path.normalize(path.relative(root, file))));
   const roots = new Set();
   const addEntry = (spec) => {
@@ -774,9 +774,13 @@ export function preflight(dir, options = {}) {
       }
     });
     const patchNames = [...patchText.matchAll(/^\s*name:\s*(['"]?)([^\s#'"]+)\1/gm)].map((m) => m[2]);
+    /* A bundle patch rows point at plugins the *host* mounts; host-shipped ones are not in the
+     * bundle's own dependencies and npm would not install them there anyway. */
+    const bundlePatch = Boolean(pkg?.dsh?.bundle?.patch);
     for (const name of patchNames) {
       const known = name === pkg.name || Boolean(pkg.dependencies?.[name] || pkg.devDependencies?.[name] || pkg.peerDependencies?.[name]);
-      if (!known) findings.push(finding('boot', 'P010', 'patch 引用了没有声明的包', 'cordis.patch.yml', 0, `name: ${name} 不在依赖里`, `把它加进 dependencies，或确认包名`));
+      if (!known && bundlePatch) findings.push(finding('lint', 'P010', 'patch 引用的包不在本包依赖里', 'cordis.patch.yml', 0, `name: ${name} 由宿主或 profile 提供`, `bundle 里引用的插件由装它的 profile 解析，确认宿主里有这个包`));
+      else if (!known) findings.push(finding('boot', 'P010', 'patch 引用了没有声明的包', 'cordis.patch.yml', 0, `name: ${name} 不在依赖里`, `把它加进 dependencies，或确认包名`));
     }
     if (/^\s*-\s*id:\s*$\s*$/m.test(patchText) || /^\s*id:\s*$/m.test(patchText)) findings.push(finding('lint', 'P011', 'patch 里有空 id', 'cordis.patch.yml', 0, 'id 为空的行会被 loader 忽略或报错', '删掉或填 id'));
     if (/\t/.test(patchText)) findings.push(finding('lint', 'P012', 'patch 里用了 tab 缩进', 'cordis.patch.yml', 0, 'YAML 不接受 tab 缩进', '改成空格'));
@@ -827,11 +831,11 @@ export function preflight(dir, options = {}) {
     if (NON_ACTIVATION.test(rel)) continue;
 
     const topThrow = topLevelThrow(text);
-    if (topThrow) {
+    if (pluginLoaded && topThrow) {
       findings.push(finding('boot', 'P014', '模块顶层有 throw', rel, topThrow.line, '顶层抛错会让整个插件激活失败', '挪进 apply() 或包 try/catch'));
     }
     const topAwait = topLevelAwait(text);
-    if (topAwait) {
+    if (pluginLoaded && topAwait) {
       findings.push(finding('boot', 'P015', '模块顶层有裸 await', rel, topAwait.line, '`type: module` 顶层 await 会拖住 loader 并让激活顺序不可预测', '挪进 apply() 里的异步初始化'));
     }
     /* createRequire() is the sanctioned way to keep a require in ESM, including a local `require` binding. */

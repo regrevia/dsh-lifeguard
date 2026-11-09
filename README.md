@@ -71,10 +71,10 @@ live 面 = profile 目录本身 + profile 里所有插件源码（含 `link:` �
 
 判据是「已经证明会让本机崩溃的形态」，不是风格问题：
 
-- 模块顶层 `throw` / 裸 `await`（P014/P015）：只算**列 0、花括号深度 0** 的那几行。方法体、回调、对象字面量里的 `await` 不是模块作用域，打包后整段缩进的文件也不会被当成顶层
-- ESM 里 `require`（P016）、`__dirname`/`__filename`（P017）：按该文件**自己**所属的 package.json 判。插件目录下自带 `package.json` 的嵌套目录（`runtime/flash-app/` 这类 Electron 子应用）按自己的模块类型走，不套宿主的 `type: module`
+- 模块顶层 `throw` / 裸 `await`（P014/P015）：只算**列 0、花括号深度 0** 的那几行。方法体、回调、对象字面量里的 `await` 不是模块作用域，打包后整段缩进的文件也不会被当成顶层。和 P018/P019 一样只对**宿主会加载的模块**判：根目录的验收/自检脚本（`e2e.mjs`、`tts/check.mjs` 这类）、由 `node -e` 起子进程跑的 launcher 不在宿主模块图里，它们 await 自己的、退出自己的，不报
+- ESM 里 `require`（P016）、`__dirname`/`__filename`（P017）：按该文件**自己**所属的 package.json 判。插件目录下自带 `package.json` 的嵌套目录（`runtime/flash-app/` 这类 Electron 子应用）按自己的模块类型走，不套宿主的 `type: module`；`.cjs`/`.cts` 永远算 CommonJS，不受上层 `type: module` 影响
 - 插件 `process.exit`（P018）、接管 `SIGINT`/`SIGTERM`（P019）——只对**宿主会加载的模块**判：从 `main` / `exports` / patch 入口顺着相对 import 走一遍，走到的文件才算；`scripts/`、`bin/`、`bench/`、`acceptance/`、`test/`、`skills/` 里的渲染脚本与带 shebang 的一次性 CLI 是子进程，退出它杀不掉宿主，不报
-- patch 重复 id（P009）、patch 引用的包没声明（P010）、包结构缺失（P001/P002/P005/P007/P008）
+- patch 重复 id（P009）、patch 引用的包没声明（P010）、包结构缺失（P001/P002/P005/P007/P008）。P010 对 bundle（`dsh.bundle.patch`）只给 lint：bundle 的 patch 引用的是装它的 profile 与宿主自带的插件，npm 本来就不会把那些包装进 bundle 自己的 `dependencies`
 - 装前还有 `node --check` 的语法闸（P013）、`tools.register` 没闭合（P021）
 - `tools.register` 的字段契约（P022/P025/P026/P027/P029）：先把实参解析成对象字面量——`register(tool)`、`const TOOLS = [a, b]` + `for (const t of TOOLS) register(t)`、`register(withOutput({...}))` 都跟着解。解不出来（import 来的值、`...` 展开、函数返回值）就**不判**，不拿「没看见」当「没写」
 - 配置里写明文凭据
