@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const AMBER = '#d9930d';
     /* 感叹号字号，只给字形用。 */
     const MARK_FONT = 8;
-    const PANEL_WIDTH = 320;
+    const PANEL_WIDTH = 344;
     const MARGIN = 8;
     /* 状态词说人话；认不出的不写。 */
     const STATUS = { running: '运行中', stopping: '正在停', finished: '已结束', failed: '已失败', killed: '已终止', stopped: '已停止' };
@@ -69,19 +69,18 @@ window.__ModuleLoader__.load({
       return h('svg', { width: SIZE, height: SIZE, viewBox: `0 0 ${SIZE} ${SIZE}`, 'aria-hidden': true, style: { display: 'block', flex: 'none' } }, parts);
     }
 
-    /* 一条占比：名字在左，数字在右，细条在下面。 */
+    /* 一条占比：名字左、体积与百分比右对齐两列，细条在下面。 */
     function ShareRow(props) {
       const { name, share, detail, value, onClick, expanded, muted } = props;
-      const headStyle = { display: 'flex', alignItems: 'baseline', gap: 8 };
-      const nameStyle = { flex: '1 1 auto', minWidth: 0, fontSize: FONT, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', opacity: muted ? 0.6 : 1 };
-      const valueStyle = { flex: 'none', fontSize: FONT, lineHeight: 1.5, fontVariantNumeric: 'tabular-nums', color: 'var(--dsw-alias-label-secondary, inherit)' };
-      const head = h('div', { style: headStyle }, h('span', { style: nameStyle }, name), h('span', { style: valueStyle }, value));
-      const barStyle = { marginTop: 4, height: 3, borderRadius: 2, background: 'var(--dsw-alias-fill-l2, rgba(128,128,128,0.22))', overflow: 'hidden' };
+      /* 三列栅格：名字占满，后两列定宽，跨行数字才对齐。 */
+      const headStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 58px 34px', columnGap: 10, alignItems: 'baseline' };
+      const nameStyle = { fontSize: FONT, lineHeight: '18px', color: 'var(--dsw-alias-label-primary, inherit)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', opacity: muted ? 0.6 : 1 };
+      const valueStyle = { fontSize: FONT, lineHeight: '18px', fontVariantNumeric: 'tabular-nums', textAlign: 'right', color: 'var(--dsw-alias-label-secondary, inherit)' };
+      const head = h('div', { style: headStyle }, h('span', { style: nameStyle, title: detail || undefined }, name), h('span', { style: valueStyle }, detail), h('span', { style: valueStyle }, value));
+      const barStyle = { marginTop: 5, height: 3, borderRadius: 2, background: 'var(--dsw-alias-fill-l2, rgba(128,128,128,0.22))', overflow: 'hidden' };
       const fillStyle = { width: `${Math.max(1, Math.min(100, share))}%`, height: '100%', borderRadius: 2, background: colorFor(share) };
-      const bar = h('div', { style: barStyle }, h('div', { style: fillStyle }));
-      const body = [head, bar];
-      if (detail) body.push(h('div', { style: { marginTop: 3, fontSize: FONT, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary, inherit)' } }, detail));
-      const style = { display: 'block', width: '100%', padding: '7px 8px', margin: 0, border: 0, borderRadius: 'var(--dsw-radius-sm, 6px)', background: expanded ? 'var(--dsw-alias-fill-l2, rgba(128,128,128,0.14))' : 'transparent', textAlign: 'left', font: 'inherit', cursor: onClick ? 'pointer' : 'default' };
+      const body = [head, h('div', { style: barStyle }, h('div', { style: fillStyle }))];
+      const style = { display: 'block', boxSizing: 'border-box', width: '100%', padding: '6px 8px', margin: 0, border: 0, borderRadius: 'var(--dsw-radius-sm, 6px)', background: expanded ? 'var(--dsw-alias-fill-l2, rgba(128,128,128,0.14))' : 'transparent', textAlign: 'left', font: 'inherit', cursor: onClick ? 'pointer' : 'default' };
       return onClick ? h('button', { type: 'button', onClick, 'aria-expanded': Boolean(expanded), style }, body) : h('div', { style }, body);
     }
 
@@ -131,7 +130,8 @@ window.__ModuleLoader__.load({
       const rows = sessions.map((session) => {
         const share = totalMB > 0 ? (session.estimateMB / totalMB) * 100 : 0;
         const name = session.title || session.project || session.id.slice(0, 8);
-        const detail = `${shortAge(session.ageMin)} · 估 ${session.estimateMB} MB`;
+        /* 体积右列；多久没动只在悬停时给，不占一行。 */
+        const detail = `${session.estimateMB} MB`;
         const expanded = expandedId === session.id;
         const clickable = session.jobs && session.jobs.length > 0;
         const element = h(ShareRow, { key: session.id, name, share, detail, value: `${Math.round(share)}%`, onClick: clickable ? () => setExpandedId(expanded ? '' : session.id) : undefined, expanded });
@@ -139,27 +139,28 @@ window.__ModuleLoader__.load({
         return h(React.Fragment, { key: session.id }, element, session.jobs.map((job, index) => h(JobLine, { key: `${session.id}:${index}`, job })));
       });
 
-      const headStyle = { padding: '10px 12px 8px' };
-      const rowStyle = { display: 'flex', alignItems: 'baseline', gap: 8 };
-      const titleStyle = { flex: '1 1 auto', fontSize: TITLE_FONT, fontWeight: 600, color: 'var(--dsw-alias-label-primary, inherit)' };
-      const figureStyle = { fontSize: FONT, fontVariantNumeric: 'tabular-nums', color: 'var(--dsw-alias-label-secondary, inherit)' };
-      const noteStyle = { marginTop: 2, fontSize: FONT, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary, inherit)' };
+      const headStyle = { padding: '10px 12px 6px' };
+      const rowStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 10, alignItems: 'baseline' };
+      const titleStyle = { fontSize: TITLE_FONT, fontWeight: 600, lineHeight: '20px', color: 'var(--dsw-alias-label-primary, inherit)' };
+      const figureStyle = { fontSize: FONT, lineHeight: '18px', fontVariantNumeric: 'tabular-nums', textAlign: 'right', color: 'var(--dsw-alias-label-secondary, inherit)' };
+      const noteStyle = { marginTop: 2, fontSize: FONT, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary, inherit)' };
       const heapMB = Number(state?.heapMB) || 0;
       const wallMB = Number(state?.wallMB) || 0;
       const trend = Number(state?.trendMBPerMin) || 0;
       const etaMin = trend > 0 && wallMB > heapMB ? Math.ceil((wallMB - heapMB) / trend) : 0;
       const crash = state && state.lastCrash;
+      /* 只在有读数时给一行：上次崩溃与增速各占一行，能省的全砍掉。 */
       const notes = [];
-      notes.push(sessions.length ? `按记录体积折算，估合计 ${mb(totalMB * 1024 * 1024)}` : '读数还没到');
-      if (crash && crash.heapMB) notes.push(`上次崩溃在 ${crash.heapMB} MB · ${shortAge(crash.ageMin)}${crash.count > 1 ? ` · 共 ${crash.count} 次` : ''}`);
-      if (trend > 0) notes.push(`最近每分钟 +${trend} MB${etaMin > 0 && etaMin <= 60 ? ` · 约 ${etaMin} 分钟后到满` : ''}`);
-      else if (state && state.basis === 'crash') notes.push(`满线 ${wallMB} MB，按崩溃点校准`);
+      if (!sessions.length) notes.push('读数还没到');
+      if (crash && crash.heapMB) notes.push(`上次崩溃 ${crash.heapMB} MB · ${shortAge(crash.ageMin)}${crash.count > 1 ? ` · ${crash.count} 次` : ''}`);
+      /* 只有真会到满时才提增速，单说速率不改变下一步。 */
+      if (etaMin > 0 && etaMin <= 60) notes.push(`约 ${etaMin} 分钟后到满`);
       const head = h('div', { style: headStyle },
         h('div', { style: rowStyle }, h('span', { style: titleStyle }, '内存构成'), h('span', { style: figureStyle }, `${state.heapMB} / ${state.wallMB} MB`)),
-        h('div', { style: noteStyle }, notes.map((line, index) => h('div', { key: index }, line))),
+        notes.length ? h('div', { style: noteStyle }, notes.map((line, index) => h('div', { key: index }, line))) : null,
       );
       const list = sessions.length ? h('div', { style: { maxHeight: 'min(420px, 60vh)', overflowY: 'auto', padding: '0 4px 6px' } }, rows) : null;
-      const foot = sessions.length && breakdown.staleCount ? h('div', { style: { padding: '0 12px 10px', fontSize: FONT, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary, inherit)' } }, `另有 ${breakdown.staleCount} 个会话没打开，不占内存`) : null;
+      const foot = sessions.length && breakdown.staleCount ? h('div', { style: { padding: '2px 12px 10px', fontSize: FONT, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary, inherit)' } }, `${breakdown.staleCount} 个会话未加载`) : null;
 
       const panelStyle = Object.assign({}, pos, { maxHeight: 'min(520px, 80vh)', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-specific-menu, var(--dsw-alias-fill-l1, Canvas))', border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.2))', borderRadius: 'var(--dsw-radius-md, 10px)', boxShadow: 'var(--dsw-elevation-prominent, 0 8px 28px rgba(0,0,0,0.28))', opacity: open ? 1 : 0, transition: 'opacity 120ms ease' });
       return h('div', { ref: (node) => setAt(node), role: 'dialog', 'aria-label': '内存构成', style: panelStyle }, head, list, foot);

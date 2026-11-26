@@ -1,0 +1,32 @@
+{
+  "advisory": true,
+  "route": "/lifeguard/health → 内存构成 (panel)",
+  "measuredAt": "2026-11-26T17:24:37+08:00",
+  "source": "offline harness /tmp/panel-harness.html mounting client.js factory with host tokens + realistic fixture; composition counted on the rendered [aria-label=内存构成] dialog",
+  "metrics": [
+    {
+      "width": 390,
+      "route": "/lifeguard/health → 内存构成",
+      "headingCount": 1,
+      "secondaryCopyCount": 24,
+      "textActionCount": 0,
+      "iconOnlyActionCount": 0,
+      "surfaceCount": 14,
+      "pillCount": 0,
+      "dividerCount": 0,
+      "panelWidth": 346
+    },
+    {
+      "width": 1440,
+      "route": "/lifeguard/health → 内存构成",
+      "headingCount": 1,
+      "secondaryCopyCount": 24,
+      "textActionCount": 0,
+      "iconOnlyActionCount": 0,
+      "surfaceCount": 14,
+      "pillCount": 0,
+      "dividerCount": 0,
+      "panelWidth": 346
+    }
+  ]
+}

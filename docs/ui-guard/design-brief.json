@@ -1,0 +1,82 @@
+{
+  "mode": "repair",
+  "taskId": "lifeguard-memory-panel-copy-align",
+  "audience": "在本机跑多会话、怀疑内存被某个会话吃掉的人；他会先看内存环，再点开这个浮层决定停哪个会话",
+  "object": "dsh-lifeguard 客户端的内存构成浮层（宿主状态栏内存环点开，346px 宽，列出各会话预估内存占比）",
+  "successCondition": "打开后 3 秒内能答出三件事：总共用了多少（右上角一次给全）、哪个会话最占（第一行 + 最长条）、离满线还有多久（只在真会到满时给一句）；行名、体积、占比三列对齐，跨行数字右边缘齐平",
+  "visualDirection": "沿用宿主 token 的安静面板：无新配色/圆角/阴影/嵌套卡片，标题 14/600 + 右上角 tabular-nums 读数，行内 12/18 单行省略，3px 细条 2px 圆角，删掉一切重述与速率噪音",
+  "contentFixture": "content-fixture.json",
+  "loadedReferences": [
+    {
+      "path": "../../CONTRACT.md",
+      "type": "契约",
+      "reason": "插件页面的视觉与文案约束来源，规定只能继承宿主 token、不得自造配色与层级"
+    },
+    {
+      "path": "../../client.js",
+      "type": "实现",
+      "reason": "被改的文件本身，改动范围限于 ShareRow 行栅格、头部注释行、底注与列表布局"
+    },
+    {
+      "path": "/Users/apple/.dsh/attachments/v1/objects/08/089b837930cfc9f0ef62a0ead9eabb7d679542e2b551990d94f67d2b45bb1594",
+      "type": "改前现场",
+      "reason": "用户截图，用户提的两条问题（多余文案、没对齐）都在这张图上可复现"
+    },
+    {
+      "path": "shot-rows-2x.png",
+      "type": "改后现场",
+      "reason": "同一数据下的改后渲染，用于逐条核对删了哪些字、列有没有齐"
+    }
+  ],
+  "untrustedInputs": [
+    {
+      "source": "会话标题 session.title / project",
+      "reason": "用户自定义名字，可能极长、含英文点号或 emoji，只能单行省略显示，不进任何判定逻辑"
+    },
+    {
+      "source": "/lifeguard/breakdown 的 estimateMB",
+      "reason": "按记录体积折算的估计值，不是真实常驻内存；界面用整块表头声明它是估计，单行不再重复"
+    },
+    {
+      "source": "/lifeguard/health 的 lastCrash / trendMBPerMin",
+      "reason": "历史与瞬时读数，可能为 0 或缺失；缺了就整行不出，不写占位数字"
+    }
+  ],
+  "knownUnknowns": [
+    {
+      "source": "宿主深浅两套主题的实际对比度",
+      "reason": "token 在宿主侧，离线 harness 只用了一套深色变量；两种主题下的次级文字对比需在真实宿主里复核"
+    },
+    {
+      "source": "真实数据下的会话数上限",
+      "reason": "实测只见过 7 行，行多到 20+ 时 max-height 内滚动的手感未验证"
+    }
+  ],
+  "existingEvidence": [
+    {
+      "path": "../../CONTRACT.md",
+      "type": "design-contract",
+      "reason": "插件页面已有的视觉与文案契约：只继承宿主 token、不新增配色圆角阴影、状态一行一句"
+    },
+    {
+      "path": "/Users/apple/.dsh/attachments/v1/objects/08/089b837930cfc9f0ef62a0ead9eabb7d679542e2b551990d94f67d2b45bb1594",
+      "type": "screenshot",
+      "reason": "改前现场截图，两条问题（多余文案、列不对齐）在此可复现"
+    },
+    {
+      "path": "shot-rows-2x.png",
+      "type": "screenshot",
+      "reason": "同数据改后渲染，逐条核对已删文案与列边缘"
+    },
+    {
+      "path": "runtime-metrics.json",
+      "type": "runtime-metrics",
+      "reason": "真实 390/1440 两个宽度下的构成计数：标题 1、次级文案 24、纯文字动作 0、装饰胶囊 0、分割线 0"
+    },
+    {
+      "path": "content-fixture.json",
+      "type": "fixture",
+      "reason": "面板渲染所用的同一份读数切片，改前后共用，保证对比只差代码"
+    }
+  ]
+}

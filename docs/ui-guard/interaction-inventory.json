@@ -1,0 +1,49 @@
+{
+  "object": "内存构成浮层（宿主右上角内存环点开），按会话列出预估内存占比",
+  "goal": "3 秒内看清是哪个会话吃内存、总共多少、离满线还有多远，并决定去停哪一个",
+  "result": "每行一个会话：名称、体积、占比对齐成列；点有输出的行展开它的 job 状态；崩溃点与到满时间只在会改变判断时出现",
+  "recoveryPath": "点浮层外或按 Escape 关闭，不改变任何运行状态；展开行再点一次收起；无破坏性动作",
+  "actions": [
+    {
+      "id": "row-expand",
+      "label": "点会话行",
+      "role": "state",
+      "control": "text",
+      "surface": "会话行整体可点",
+      "reversible": true,
+      "labelForm": "text",
+      "controlGrammar": "整行就是一个按钮，用会话名做标签；点一下展开、再点一下收起（aria-expanded）",
+      "accessibleName": "按钮的可读名就是会话标题（session.title 缺省时用 project 或 id 前 8 位），展开态由 aria-expanded 表达，不加“展开/收起”字样"
+    },
+    {
+      "id": "dismiss-outside",
+      "label": "点浮层外",
+      "role": "recovery",
+      "control": "gesture",
+      "surface": "浮层外区域",
+      "reversible": true,
+      "labelForm": "text",
+      "controlGrammar": "mousedown 捕获阶段判落点，落在浮层外就关闭；不需要按钮",
+      "accessibleName": "无可见标签；等价关闭路径由 Escape 提供，浮层本身是 role=dialog aria-label=内存构成"
+    },
+    {
+      "id": "dismiss-escape",
+      "label": "按 Escape",
+      "role": "recovery",
+      "control": "keyboard",
+      "surface": "浮层",
+      "reversible": true,
+      "labelForm": "text",
+      "controlGrammar": "keydown 监听 Escape 关闭浮层",
+      "accessibleName": "无可见标签；键盘用户靠 Escape，浮层 role=dialog 已给语境"
+    }
+  ],
+  "consequentialActions": [],
+  "iconCandidates": [],
+  "forbidden": [
+    "每行重复“估/估计”",
+    "重述标题旁已给的合计",
+    "单列“每分钟 +N MB”的速率行",
+    "实现细节或内部名词"
+  ]
+}

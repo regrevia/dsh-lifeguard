@@ -1,0 +1,102 @@
+{
+  "source": "真实读数形状（/lifeguard/health + /lifeguard/breakdown），值取自用户截图那一刻的现场快照",
+  "health": {
+    "enabled": true,
+    "pct": 14,
+    "heapMB": 2950,
+    "wallMB": 20672,
+    "warnMB": 14470,
+    "criticalMB": 17571,
+    "trendMBPerMin": 46,
+    "basis": "crash",
+    "lastCrash": {
+      "heapMB": 3815,
+      "ageMin": 4320,
+      "count": 31
+    }
+  },
+  "breakdown": {
+    "enabled": true,
+    "estimatedMB": 2400,
+    "staleCount": 2380,
+    "sessions": [
+      {
+        "id": "s1",
+        "title": "前端经验沉淀项目有市场吗",
+        "estimateMB": 615,
+        "jobs": []
+      },
+      {
+        "id": "s2",
+        "title": "按照记忆 我想把 regrevia.com 作",
+        "estimateMB": 366,
+        "jobs": [
+          {
+            "status": "running"
+          },
+          {
+            "status": "finished"
+          }
+        ]
+      },
+      {
+        "id": "s3",
+        "title": "冷静协作型产品设计范式 这份",
+        "estimateMB": 298,
+        "jobs": [
+          {
+            "status": "running"
+          },
+          {
+            "status": "finished"
+          }
+        ]
+      },
+      {
+        "id": "s4",
+        "title": "Regrevia 邮箱与 GitHub 署名",
+        "estimateMB": 255,
+        "jobs": []
+      },
+      {
+        "id": "s5",
+        "title": "手机智能体竞品分析",
+        "estimateMB": 228,
+        "jobs": [
+          {
+            "status": "finished"
+          }
+        ]
+      },
+      {
+        "id": "s6",
+        "title": "拉取项目接续安卓开发",
+        "estimateMB": 213,
+        "jobs": [
+          {
+            "status": "running"
+          },
+          {
+            "status": "finished"
+          }
+        ]
+      },
+      {
+        "id": "s7",
+        "title": "复刻爱心雨特效并部署",
+        "estimateMB": 148,
+        "jobs": [
+          {
+            "status": "stopped"
+          }
+        ]
+      }
+    ]
+  },
+  "edgeCases": [
+    "sessions 为空 → 只给一行“读数还没到”",
+    "trend=0 或已过满线 → 不出现“约 N 分钟后到满”",
+    "staleCount=0 → 不出现底注",
+    "crash.count<=1 → 不拼“N 次”"
+  ]
+}

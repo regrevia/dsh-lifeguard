@@ -1,0 +1,36 @@
+{
+  "phase": "handoff-ready",
+  "completedPhases": [
+    "brief-frozen",
+    "direction-selected",
+    "interaction-locked",
+    "data-slice-connected",
+    "visual-verified",
+    "handoff-ready"
+  ],
+  "designContract": "../../CONTRACT.md",
+  "taskId": "lifeguard-memory-panel-copy-align",
+  "contentFixture": "content-fixture.json",
+  "directionTaskId": "lifeguard-memory-panel-copy-align",
+  "directionContentFixture": "content-fixture.json",
+  "directionSamples": [
+    "direction-a-two-line.png",
+    "direction-b-single-line.png"
+  ],
+  "selectedDirection": "direction-a-two-line.png",
+  "directionSelectionEvidence": "direction-selection-evidence.md",
+  "interactionInventory": "interaction-inventory.json",
+  "fieldMapping": "field-mapping.md",
+  "stateMatrix": "state-matrix.md",
+  "realEntryPath": "real-entry-path.md",
+  "screenshots": {
+    "narrow": "shot-narrow-390.png",
+    "wide": "shot-wide-1440.png"
+  },
+  "screenshotViewports": {
+    "narrow": 390,
+    "wide": 1440
+  },
+  "runtimeMetrics": "runtime-metrics.json",
+  "rollbackEvidence": "rollback-evidence.md"
+}
