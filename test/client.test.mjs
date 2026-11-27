@@ -29,8 +29,8 @@ test('红黄线以后端为准，老版本没这两个字段才退回百分比',
   assert.match(source, /warnMB/, '后端给了告警线就要用');
   assert.match(source, /criticalMB/);
   assert.match(source, /typeof props\.danger === 'boolean'/);
-  assert.match(source, /lastCrash/, '圈上点开要能看见上次崩在哪');
   assert.match(source, /trendMBPerMin/, '增速和到满时间也要上屏');
+  assert.doesNotMatch(source, /lastCrash/, '崩溃记录是历史事故，不占面板的一行');
 });
 
 test('the manifest exposes the client half and points the loader at it', async () => {

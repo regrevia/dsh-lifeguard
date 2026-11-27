@@ -6,6 +6,14 @@ window.__ModuleLoader__.load({
   id: 'dsh-lifeguard',
   factory(load) {
     const React = load('react');
+    /* 面板挂到 body：输入框那一层带 transform 时，fixed 会改成相对它定位，窄窗里整块往右偏。 */
+    const ReactDOM = (() => {
+      try {
+        return load('react-dom');
+      } catch {
+        return null;
+      }
+    })();
     const h = React.createElement;
     const POLL_MS = 5000;
     const SIZE = 14;
@@ -45,14 +53,6 @@ window.__ModuleLoader__.load({
       return value >= 1000 ? `${(value / 1024).toFixed(1)} GB` : `${Math.round(value)} MB`;
     }
 
-    function shortAge(minutes) {
-      const value = Number(minutes) || 0;
-      if (value < 1) return '刚刚';
-      if (value < 60) return `${value} 分钟前`;
-      const hours = Math.round(value / 60);
-      return hours < 24 ? `${hours} 小时前` : `${Math.round(hours / 24)} 天前`;
-    }
-
     function Ring(props) {
       const pct = Math.max(0, Math.min(100, props.pct));
       /* 告警线由后端给：两端用同一把尺子，没给才退回本地的 70/85。 */
@@ -75,8 +75,10 @@ window.__ModuleLoader__.load({
       /* 三列栅格：名字占满，后两列定宽，跨行数字才对齐。 */
       const headStyle = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 58px 34px', columnGap: 10, alignItems: 'baseline' };
       const nameStyle = { fontSize: FONT, lineHeight: '18px', color: 'var(--dsw-alias-label-primary, inherit)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', opacity: muted ? 0.6 : 1 };
-      const valueStyle = { fontSize: FONT, lineHeight: '18px', fontVariantNumeric: 'tabular-nums', textAlign: 'right', color: 'var(--dsw-alias-label-secondary, inherit)' };
-      const head = h('div', { style: headStyle }, h('span', { style: nameStyle, title: detail || undefined }, name), h('span', { style: valueStyle }, detail), h('span', { style: valueStyle }, value));
+      const numStyle = { fontSize: FONT, lineHeight: '18px', fontVariantNumeric: 'tabular-nums', textAlign: 'right' };
+      const valueStyle = Object.assign({}, numStyle, { color: 'var(--dsw-alias-label-secondary, inherit)' });
+      const shareStyle = Object.assign({}, numStyle, { color: 'var(--dsw-alias-label-tertiary, inherit)' });
+      const head = h('div', { style: headStyle }, h('span', { style: nameStyle, title: name }, name), h('span', { style: valueStyle }, detail), h('span', { style: shareStyle }, value));
       const barStyle = { marginTop: 5, height: 3, borderRadius: 2, background: 'var(--dsw-alias-fill-l2, rgba(128,128,128,0.22))', overflow: 'hidden' };
       const fillStyle = { width: `${Math.max(1, Math.min(100, share))}%`, height: '100%', borderRadius: 2, background: colorFor(share) };
       const body = [head, h('div', { style: barStyle }, h('div', { style: fillStyle }))];
@@ -86,7 +88,8 @@ window.__ModuleLoader__.load({
 
     function JobLine(props) {
       const job = props.job;
-      const status = STATUS[job.status] || '';
+      /* 运行中是默认态，不占字；只在别处时给状态，后面跟输出体积。 */
+      const status = job.status === 'running' ? '' : STATUS[job.status] || '';
       const bits = [status, job.retained ? `输出 ${mb(job.retained)}` : ''].filter(Boolean).join(' · ');
       const lineStyle = { display: 'flex', alignItems: 'baseline', gap: 8, padding: '4px 8px 4px 16px', fontSize: FONT, lineHeight: 1.5 };
       const labelStyle = { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--dsw-alias-label-secondary, inherit)' };
@@ -108,7 +111,19 @@ window.__ModuleLoader__.load({
         const left = Math.max(MARGIN, Math.min(rect.left, window.innerWidth - width - MARGIN));
         return { position: 'fixed', left, bottom: Math.max(MARGIN, window.innerHeight - rect.top + 8), width, zIndex: 100 };
       };
-      const [pos] = React.useState(place);
+      const [pos, setPos] = React.useState(place);
+      /* 窗口变窄要重算：开面板时算一次，之后跟着视口大小走（分栏、窗口缩放都会触发）。 */
+      React.useEffect(() => {
+        const sync = () => setPos(place());
+        sync();
+        window.addEventListener('resize', sync);
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null;
+        if (observer) observer.observe(document.documentElement);
+        return () => {
+          window.removeEventListener('resize', sync);
+          if (observer) observer.disconnect();
+        };
+      }, [anchor]);
 
       React.useEffect(() => {
         const element = at;
@@ -148,22 +163,24 @@ window.__ModuleLoader__.load({
       const wallMB = Number(state?.wallMB) || 0;
       const trend = Number(state?.trendMBPerMin) || 0;
       const etaMin = trend > 0 && wallMB > heapMB ? Math.ceil((wallMB - heapMB) / trend) : 0;
-      const crash = state && state.lastCrash;
       /* 只在有读数时给一行：上次崩溃与增速各占一行，能省的全砍掉。 */
       const notes = [];
       if (!sessions.length) notes.push('读数还没到');
-      if (crash && crash.heapMB) notes.push(`上次崩溃 ${crash.heapMB} MB · ${shortAge(crash.ageMin)}${crash.count > 1 ? ` · ${crash.count} 次` : ''}`);
       /* 只有真会到满时才提增速，单说速率不改变下一步。 */
       if (etaMin > 0 && etaMin <= 60) notes.push(`约 ${etaMin} 分钟后到满`);
       const head = h('div', { style: headStyle },
-        h('div', { style: rowStyle }, h('span', { style: titleStyle }, '内存构成'), h('span', { style: figureStyle }, `${state.heapMB} / ${state.wallMB} MB`)),
+        h('div', { style: rowStyle }, h('span', { style: titleStyle }, '内存构成'), h('span', { style: figureStyle }, `${heapMB} MB`)),
         notes.length ? h('div', { style: noteStyle }, notes.map((line, index) => h('div', { key: index }, line))) : null,
       );
       const list = sessions.length ? h('div', { style: { maxHeight: 'min(420px, 60vh)', overflowY: 'auto', padding: '0 4px 6px' } }, rows) : null;
       const foot = sessions.length && breakdown.staleCount ? h('div', { style: { padding: '2px 12px 10px', fontSize: FONT, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary, inherit)' } }, `${breakdown.staleCount} 个会话未加载`) : null;
 
-      const panelStyle = Object.assign({}, pos, { maxHeight: 'min(520px, 80vh)', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-specific-menu, var(--dsw-alias-fill-l1, Canvas))', border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.2))', borderRadius: 'var(--dsw-radius-md, 10px)', boxShadow: 'var(--dsw-elevation-prominent, 0 8px 28px rgba(0,0,0,0.28))', opacity: open ? 1 : 0, transition: 'opacity 120ms ease' });
-      return h('div', { ref: (node) => setAt(node), role: 'dialog', 'aria-label': '内存构成', style: panelStyle }, head, list, foot);
+      /* border-box：宽度算式里的 PANEL_WIDTH 才算得准，边框不再额外吃 2px。 */
+      const panelStyle = Object.assign({ boxSizing: 'border-box' }, pos, { maxHeight: 'min(520px, 80vh)', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-specific-menu, var(--dsw-alias-fill-l1, Canvas))', border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.2))', borderRadius: 'var(--dsw-radius-md, 10px)', boxShadow: 'var(--dsw-elevation-prominent, 0 8px 28px rgba(0,0,0,0.28))', opacity: open ? 1 : 0, transition: 'opacity 120ms ease' });
+      const panel = h('div', { ref: (node) => setAt(node), role: 'dialog', 'aria-label': '内存构成', style: panelStyle }, head, list, foot);
+      return ReactDOM && typeof ReactDOM.createPortal === 'function' && typeof document !== 'undefined' && document.body
+        ? ReactDOM.createPortal(panel, document.body)
+        : panel;
     }
 
     function Health() {

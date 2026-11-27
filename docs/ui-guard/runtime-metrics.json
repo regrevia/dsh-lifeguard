@@ -1,32 +1,68 @@
 {
   "advisory": true,
   "route": "/lifeguard/health → 内存构成 (panel)",
-  "measuredAt": "2026-11-26T17:24:37+08:00",
-  "source": "offline harness /tmp/panel-harness.html mounting client.js factory with host tokens + realistic fixture; composition counted on the rendered [aria-label=内存构成] dialog",
+  "measuredAt": "2026-11-27T10:12:00+08:00",
+  "source": "offline harness /tmp/panel-harness.html（iframe 视口 390 / 1440）mounting client.js factory with host tokens + content-fixture 同值数据；构成计数与定位取自渲染后的 [aria-label=内存构成] 对话框",
   "metrics": [
     {
       "width": 390,
+      "overRightPx": -30,
+      "clampLeftPx": 16,
       "route": "/lifeguard/health → 内存构成",
       "headingCount": 1,
-      "secondaryCopyCount": 24,
+      "textNodeCount": 24,
+      "secondaryCopyCount": 23,
       "textActionCount": 0,
       "iconOnlyActionCount": 0,
       "surfaceCount": 14,
       "pillCount": 0,
       "dividerCount": 0,
-      "panelWidth": 346
+      "panelWidth": 344
     },
     {
       "width": 1440,
+      "overRightPx": -1080,
+      "clampLeftPx": 16,
       "route": "/lifeguard/health → 内存构成",
       "headingCount": 1,
-      "secondaryCopyCount": 24,
+      "textNodeCount": 24,
+      "secondaryCopyCount": 23,
       "textActionCount": 0,
       "iconOnlyActionCount": 0,
       "surfaceCount": 14,
       "pillCount": 0,
       "dividerCount": 0,
-      "panelWidth": 346
+      "panelWidth": 344
+    },
+    {
+      "width": 360,
+      "overRightPx": -8,
+      "clampLeftPx": 8,
+      "route": "/lifeguard/health → 内存构成",
+      "headingCount": 1,
+      "textNodeCount": 24,
+      "secondaryCopyCount": 23,
+      "textActionCount": 0,
+      "iconOnlyActionCount": 0,
+      "surfaceCount": 14,
+      "pillCount": 0,
+      "dividerCount": 0,
+      "panelWidth": 344
+    },
+    {
+      "width": 300,
+      "overRightPx": -8,
+      "clampLeftPx": 8,
+      "panelWidth": 284,
+      "route": "/lifeguard/health → 内存构成",
+      "headingCount": 1,
+      "textNodeCount": 24,
+      "secondaryCopyCount": 23,
+      "textActionCount": 0,
+      "iconOnlyActionCount": 0,
+      "surfaceCount": 14,
+      "pillCount": 0,
+      "dividerCount": 0
     }
   ]
 }

@@ -1,33 +1,44 @@
 # 审查：内存构成浮层（改前 → 改后）
 
-证据：设计合同 `CONTRACT.md`、交互清单 `interaction-inventory.json`、字段映射 `field-mapping.md`、状态矩阵 `state-matrix.md`、改前截图 `webp 089b8379…`、改后截图 `shot-rows-2x.png`、视口 390/1440 `shot-narrow-390.png` / `shot-wide-1440.png`、构成指标 `runtime-metrics.json`。
+证据：设计合同 `CONTRACT.md`、交互清单 `interaction-inventory.json`、字段映射 `field-mapping.md`、状态矩阵 `state-matrix.md`、改前截图 `shot-before.png`、视口 390/1440 `shot-narrow-390.png` / `shot-wide-1440.png`、构成指标 `runtime-metrics.json`、同值数据 `content-fixture.json`。
 
 ## P0
-无 P0 级发现。改后每一行都只承载必要信息，没有任何数字重复出现两次。证据：`shot-rows-2x.png` 逐行核对，7 行内只有名字 / 体积 / 占比三段，标题区只有总量一处。
+
+1. 窄窗右侧被裁：面板位置在挂载时算一次就固定，之后视口变窄（窗口缩放、分栏）不再重算，`left` 仍按旧宽度算出的值放，右侧越界并由 `overflow:hidden` 切掉半个字。证据：`client.js:114-124` 已改为 `setPos` + `resize` 监听 + `ResizeObserver(document.documentElement)`，挂载后立即同步一次；实测 1200→360 视口，右边缘从越界 2px 收敛到 `right 352 / vw 360`（`runtime-metrics.json` `overRightPx -8`）。
+2. 定位基准被祖先的 `transform` 改写：浮层原渲染在输入框那一层的子树里，该层一旦带 transform，`position:fixed` 就相对它定位，整块往右偏；换宽度时同样跑偏。证据：`client.js:181-183` 改为 `createPortal(panel, document.body)`，宿主没暴露 `react-dom` 时回落到内联渲染，不抛错。
 
 ## P1
-1. 行内重复「估」：7 行各写一次 `估 615 MB` 形式，表头已声明整块是估计值。文案删除复测：删掉「估」后同一份数据重跑，用户决策（停哪个会话）完全不变 → 删除，位置 `client.js` 行 134 附近的 `detail` 构造。
-2. 标题下重述合计：`按记录体积折算，估计合计 2.4 GB` 与右上角 `2950 / 20672 MB` 说同一件事，且两个数还不同源（折算值 vs 实测堆）。删除复测：删掉后总量信息仍由右上角一次给全 → 删除。
-3. 单列速率行 `最近每分钟 +46 MB`：不给到满时间就只是噪音。改为条件化：只有 `etaMin<=60` 才出 `约 N 分钟后到满`，位置 `client.js` 注释行 block。
+
+1. 标题右上角写 `2950 / 20672 MB`，其中 20672 是全机墙内存——它既不解释构成，也不改变「停哪个会话」的判断，而面板讲的是堆。改为只给堆 `2950 MB`，墙内存在触发按钮上已经出现过。位置 `client.js:172`。
+2. 标题下 `上次崩溃 3815 MB · 4 天前 · 31 次` 是历史事故记录，与当前各会话占用无可比关系，且把一屏最贵的一行让给了它。删除复测：同一份数据去掉该行后，行序、占比、展开行为、`etaMin` 条件行全部不变 → 删除。位置 `client.js:170` 附近 `notes` 构造。
+3. 每行作业状态默认写「运行中」：运行中占绝对多数，属默认态，占字不传递信息。改为只在非运行态（已结束/已失败/已终止/已停止/正在停）出状态，运行中只留输出体积。位置 `client.js:93`。
 
 ## P2
-1. 底注 `另有 2380 个会话没打开，不占内存` 的前半句已被数字说明，后半句是实现解释。压到 `2380 个会话未加载`。
-2. 标题与右上角读数原为 `flex` 两端对齐，数字列跨行不齐；改 `grid: minmax(0,1fr) auto` + `tabular-nums`。证据：client.js:145 附近 headStyle。
-3. 行内体积 / 占比原为浮在行尾，没有共同列边；改三列定宽栅格 `minmax(0,1fr) 58px 34px`，`column-gap:10`。证据：client.js:75 三列 headStyle；实测 `NNN MB` 251→309、`NN%` 319→353 两档视口一致。
+
+1. 行尾原名与占比同色，两个数字列抢同一层级。改占比降为三级文字（`--dsw-alias-label-tertiary`），体积仍为二级；数字仍 `tabular-nums` 右对齐。位置 `client.js:80`。
+2. 长会话名截断后无处可查。补 `title` 到名字上，悬停可读全名，不再塞副行。位置 `client.js:81`。
+3. 面板带 1px 边框但宽度按内容盒算，窄档会多吃 2px。补 `box-sizing: border-box`，实测外宽恒为 344px（比例尺内 `PANEL_WIDTH 344`）。位置 `client.js:179`。
 
 ## 已验证
-- 设计合同约束：只使用宿主 token，无新增配色/圆角/阴影/嵌套卡片。证据：`style-lint` 输出 `文字色 0 · 背景色 0 · 圆角 0 · 字号 0 · 阴影 0`。
-- 交互清单：3 个动作（展开行、点外部关闭、Escape 关闭），无破坏性动作，`validate-interaction-inventory.mjs` valid (3 actions)。
-- 字段映射与状态矩阵：11 个状态全覆盖，含 `sessions` 为空、`trend=0`、`staleCount=0`、`count<=1` 四种边界。
-- 视口证据 390 / 1440 两档实测：`width` 分别为 390 与 1440，面板外宽恒为 346px，列边缘完全一致 —— `NNN MB` 在 251→309，`NN%` 在 319→353，条 33→353，标题读数右边缘 353。证据 `runtime-metrics.json`。
-- 构成指标（390 与 1440 同值）：`headingCount 1 · secondaryCopyCount 24 · textActionCount 0 · iconOnlyActionCount 0 · surfaceCount 14 · pillCount 0 · dividerCount 0`。装饰胶囊与分割线均为 0。
-- 文案删除复测：删掉行内「估」、标题下折算说明、速率行后，`content-fixture.json` 同一数据重跑，右上角总量、行序、占比、展开行为全部不变 → 三处删除均不改变决策。
-- 排印与文案硬闸门：`ui-strings-lint` 对 `client.js` 0 命中；`zh-lint` 对 `client.js` 0 命中（0 error / 36 warning 全部落在 `index.js` 的 MCP 工具文档，属既有状态）；`detect.mjs` 无输出。
-- 空转填充压力：标题下原本最多三行说明，现最多一行且条件化，`secondaryCopyCount` 收敛到 24（7 行 × 3 段数字 + 标题读数 + 底注）。副标题写法被拒绝：任何「按…折算」型副标题都在删除名单里。
-- 文字按钮压力：面板内文本动作 0 个，全部交互靠整行按钮 + `aria-expanded`，不引入文字按钮或图标按钮混排。
-- 装饰压力：拒绝条状图的渐变与光晕，细条为纯色 3px、2px 圆角，颜色只由占比阈值决定。
+
+- 窄档不再越界：视口 390 / 360 / 300 三档实测右边缘分别为 `360`、`352`、`292`，越界量 `-30 / -8 / -8 px`；300 档面板自动收窄到 284px。证据：`runtime-metrics.json`。
+- 两档视口构成一致：390 与 1440 的 `panelWidth 344 · textNodeCount 24 · secondaryCopyCount 23 · surfaceCount 14 · pillCount 0 · dividerCount 0`；比上一版少 1 段文字（删掉崩溃记录行）。证据：`runtime-metrics.json`。
+- 文案只剩标签/值/动作/后果四类：标题 1、右上角堆读数 1、每行 3 段（名字、体积、占比）、底注 1（`2380 个会话未加载`）。副标题、说明句、实现解释均为 0。
+- 数字不重复：整块只出现一处堆总量、一处每行体积、一处占比；`estimatedMB` 与 `wallMB` 不再同屏并列，避免两个不同源的总量互相打架。
+- 只使用宿主 token：`--dsw-alias-label-*`、`--dsw-alias-specific-menu`、`--dsw-radius-md/sm`、`--dsw-elevation-prominent`；无新增配色/圆角/阴影/嵌套卡片/渐变文字。证据：`style-lint` 对 `client.js` 输出 `文字色 0 · 背景色 0 · 圆角 0 · 字号 0 · 阴影 0`。
+- 交互清单仍为 3 个动作（展开行、点外部关闭、Escape 关闭），无破坏性动作；`validate-interaction-inventory.mjs` 通过（3 actions）。
+- 排印与文案硬闸门：`ui-strings-lint` 对 `client.js` `error 0 · warn 0`（15 条可见串）；`zh-lint` 对 `client.js` `0 error / 0 warning`。
+- 文案删除复测：删掉行内「估」、崩溃记录行、默认「运行中」三处后，`content-fixture.json` 同一数据重跑，行序、占比、展开行为、`etaMin` 条件行全部不变 → 决策不变。证据：`client.js:93`。
+- 构成压力量化指标：`secondaryCopyCount 23 · surfaceCount 14 · pillCount 0 · dividerCount 0`，390 与 1440 同值，较上一版 24 少一行。证据：`runtime-metrics.json`。
+- 空白填充压力：任何「按…折算」型副标题都在删除名单里，删掉后总量仍由右上角一次给全 → 副标题删除。证据：`client.js:170` 旁的 `notes` 数组现只剩两条条件行。
+- 文字按钮压力：面板内文本动作 0 个、图标按钮 0 个，交互全走整行按钮 + `aria-expanded`，不引入文字按钮与图标混排，故拒绝加「展开全部」类文字按钮。证据：`interaction-inventory.json` 3 个动作。
+- 装饰压力：拒绝条状图的渐变与光晕，细条为纯色 3px、2px 圆角，颜色只由占比阈值决定。证据：`client.js:60` 附近 `Ring` ；
+
+- 关闭路径：`Escape` 与点外部都在 `document` 捕获阶段监听，portal 到 body 后仍生效（监听挂在 document，不依赖子树）。
 
 ## 尚未验证
-- 宿主浅色主题下次级文字的对比度：离线 harness 只用了深色 token 一组，需在真实宿主里切主题复核。
-- 20 行以上长列表在 `max-height: min(420px,60vh)` 内的滚动手感，实测只到 7 行。
-- 已安装副本与源文件的字节一致性只能在 `unlag_refresh` 后由用户界面确认；本次仅 `shasum` 比对。
+
+- 宿主真实输入框那一层的 `transform` 情况只能靠 portal 兜底，未在运行中的宿主里直接复现原始偏移；本条依据是 `client.js:181-183` 的渲染位置与窄档实测数字。
+- `ResizeObserver` 只观察 `documentElement`；若宿主把对话区放进独立滚动容器而窗口尺寸不变，分栏变化不一定触发重算。需要在真实宿主里拖一次分栏确认。
+- 浅色主题下次级/三级文字对比度：离线 harness 只跑深色 token 一组。
+- 列表滚动（`max-height: min(420px,60vh)`）手感实测只到 7 行，20 行以上未跑。
