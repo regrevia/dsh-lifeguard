@@ -18,7 +18,7 @@
       "reason": "被改的文件本身，改动范围限于 ShareRow 行栅格、头部注释行、底注与列表布局"
     },
     {
-      "path": "/Users/apple/.dsh/attachments/v1/objects/08/089b837930cfc9f0ef62a0ead9eabb7d679542e2b551990d94f67d2b45bb1594",
+      "path": "shot-before.png",
       "type": "改前现场",
       "reason": "用户截图，用户提的两条问题（多余文案、没对齐）都在这张图上可复现"
     },
@@ -59,7 +59,7 @@
       "reason": "插件页面已有的视觉与文案契约：只继承宿主 token、不新增配色圆角阴影、状态一行一句"
     },
     {
-      "path": "/Users/apple/.dsh/attachments/v1/objects/08/089b837930cfc9f0ef62a0ead9eabb7d679542e2b551990d94f67d2b45bb1594",
+      "path": "shot-before.png",
       "type": "screenshot",
       "reason": "改前现场截图，两条问题（多余文案、列不对齐）在此可复现"
     },
