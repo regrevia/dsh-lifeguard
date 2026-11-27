@@ -29,7 +29,7 @@ test('红黄线以后端为准，老版本没这两个字段才退回百分比',
   assert.match(source, /warnMB/, '后端给了告警线就要用');
   assert.match(source, /criticalMB/);
   assert.match(source, /typeof props\.danger === 'boolean'/);
-  assert.match(source, /trendMBPerMin/, '增速和到满时间也要上屏');
+  assert.doesNotMatch(source, /分钟后到满/, '按线性外推的到满时间不加新任务就不成立，不上屏');
   assert.doesNotMatch(source, /lastCrash/, '崩溃记录是历史事故，不占面板的一行');
 });
 

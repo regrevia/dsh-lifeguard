@@ -161,13 +161,9 @@ window.__ModuleLoader__.load({
       const noteStyle = { marginTop: 2, fontSize: FONT, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary, inherit)' };
       const heapMB = Number(state?.heapMB) || 0;
       const wallMB = Number(state?.wallMB) || 0;
-      const trend = Number(state?.trendMBPerMin) || 0;
-      const etaMin = trend > 0 && wallMB > heapMB ? Math.ceil((wallMB - heapMB) / trend) : 0;
-      /* 只在有读数时给一行：上次崩溃与增速各占一行，能省的全砍掉。 */
+      /* 只说读数到没到。增速按线性外推，不加新任务根本不会涨，外推出的是假预测。 */
       const notes = [];
       if (!sessions.length) notes.push('读数还没到');
-      /* 只有真会到满时才提增速，单说速率不改变下一步。 */
-      if (etaMin > 0 && etaMin <= 60) notes.push(`约 ${etaMin} 分钟后到满`);
       const head = h('div', { style: headStyle },
         h('div', { style: rowStyle }, h('span', { style: titleStyle }, '内存构成'), h('span', { style: figureStyle }, [h('span', { key: 'h' }, `${heapMB} MB`), wallMB > heapMB ? h('span', { key: 'w', style: { color: 'var(--dsw-alias-label-tertiary, inherit)' } }, ` / ${wallMB} MB`) : null])),
         notes.length ? h('div', { style: noteStyle }, notes.map((line, index) => h('div', { key: index }, line))) : null,
