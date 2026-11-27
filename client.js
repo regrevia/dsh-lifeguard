@@ -79,8 +79,9 @@ window.__ModuleLoader__.load({
       const valueStyle = Object.assign({}, numStyle, { color: 'var(--dsw-alias-label-secondary, inherit)' });
       const shareStyle = Object.assign({}, numStyle, { color: 'var(--dsw-alias-label-tertiary, inherit)' });
       const head = h('div', { style: headStyle }, h('span', { style: nameStyle, title: name }, name), h('span', { style: valueStyle }, detail), h('span', { style: shareStyle }, value));
-      const barStyle = { marginTop: 5, height: 3, borderRadius: 2, background: 'var(--dsw-alias-fill-l2, rgba(128,128,128,0.22))', overflow: 'hidden' };
-      const fillStyle = { width: `${Math.max(1, Math.min(100, share))}%`, height: '100%', borderRadius: 2, background: colorFor(share) };
+      /* 只画实色那一段：底色轨道十行叠起来像十条分隔线，占比本身由数字给。 */
+      const barStyle = { marginTop: 4, height: 3, borderRadius: 2, overflow: 'hidden' };
+      const fillStyle = { width: `${Math.max(2, Math.min(100, share))}%`, height: '100%', borderRadius: 2, background: colorFor(share) };
       const body = [head, h('div', { style: barStyle }, h('div', { style: fillStyle }))];
       const style = { display: 'block', boxSizing: 'border-box', width: '100%', padding: '6px 8px', margin: 0, border: 0, borderRadius: 'var(--dsw-radius-sm, 6px)', background: expanded ? 'var(--dsw-alias-fill-l2, rgba(128,128,128,0.14))' : 'transparent', textAlign: 'left', font: 'inherit', cursor: onClick ? 'pointer' : 'default' };
       return onClick ? h('button', { type: 'button', onClick, 'aria-expanded': Boolean(expanded), style }, body) : h('div', { style }, body);
