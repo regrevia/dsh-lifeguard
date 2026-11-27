@@ -169,7 +169,7 @@ window.__ModuleLoader__.load({
       /* 只有真会到满时才提增速，单说速率不改变下一步。 */
       if (etaMin > 0 && etaMin <= 60) notes.push(`约 ${etaMin} 分钟后到满`);
       const head = h('div', { style: headStyle },
-        h('div', { style: rowStyle }, h('span', { style: titleStyle }, '内存构成'), h('span', { style: figureStyle }, `${heapMB} MB`)),
+        h('div', { style: rowStyle }, h('span', { style: titleStyle }, '内存构成'), h('span', { style: figureStyle }, [h('span', { key: 'h' }, `${heapMB} MB`), wallMB > heapMB ? h('span', { key: 'w', style: { color: 'var(--dsw-alias-label-tertiary, inherit)' } }, ` / ${wallMB} MB`) : null])),
         notes.length ? h('div', { style: noteStyle }, notes.map((line, index) => h('div', { key: index }, line))) : null,
       );
       const list = sessions.length ? h('div', { style: { maxHeight: 'min(420px, 60vh)', overflowY: 'auto', padding: '0 4px 6px' } }, rows) : null;
