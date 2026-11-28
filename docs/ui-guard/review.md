@@ -23,7 +23,7 @@
 
 - 窄档不再越界：视口 390 / 360 / 300 三档实测右边缘分别为 `360`、`352`、`292`，越界量 `-30 / -8 / -8 px`；300 档面板自动收窄到 284px。证据：`runtime-metrics.json`。
 - 两档视口构成一致：390 与 1440 的 `panelWidth 344 · textNodeCount 24 · secondaryCopyCount 23 · surfaceCount 14 · pillCount 0 · dividerCount 0`；比上一版少 1 段文字（删掉崩溃记录行）。证据：`runtime-metrics.json`。
-- 文案只剩标签/值/动作/后果四类：标题 1、右上角堆读数 1、每行 3 段（名字、体积、占比）、底注 1（`2380 个会话未加载`）。副标题、说明句、实现解释均为 0。
+- 文案只剩标签/值/动作/后果四类：标题 1、右上角堆读数 1、每行 3 段（名字、体积、占比）。副标题、说明句、实现解释、底注均为 0。
 - 数字不重复：整块只出现一处堆总量、一处每行体积、一处占比；`estimatedMB` 与 `wallMB` 不再同屏并列，避免两个不同源的总量互相打架。
 - 只使用宿主 token：`--dsw-alias-label-*`、`--dsw-alias-specific-menu`、`--dsw-radius-md/sm`、`--dsw-elevation-prominent`；无新增配色/圆角/阴影/嵌套卡片/渐变文字。证据：`style-lint` 对 `client.js` 输出 `文字色 0 · 背景色 0 · 圆角 0 · 字号 0 · 阴影 0`。
 - 交互清单仍为 3 个动作（展开行、点外部关闭、Escape 关闭），无破坏性动作；`validate-interaction-inventory.mjs` 通过（3 actions）。

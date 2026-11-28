@@ -170,11 +170,10 @@ window.__ModuleLoader__.load({
         notes.length ? h('div', { style: noteStyle }, notes.map((line, index) => h('div', { key: index }, line))) : null,
       );
       const list = sessions.length ? h('div', { style: { maxHeight: 'min(420px, 60vh)', overflowY: 'auto', padding: '0 4px 6px' } }, rows) : null;
-      const foot = sessions.length && breakdown.staleCount ? h('div', { style: { padding: '2px 12px 10px', fontSize: FONT, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary, inherit)' } }, `${breakdown.staleCount} 个会话未加载`) : null;
 
       /* border-box：宽度算式里的 PANEL_WIDTH 才算得准，边框不再额外吃 2px。 */
       const panelStyle = Object.assign({ boxSizing: 'border-box' }, pos, { maxHeight: 'min(520px, 80vh)', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-specific-menu, var(--dsw-alias-fill-l1, Canvas))', border: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.2))', borderRadius: 'var(--dsw-radius-md, 10px)', boxShadow: 'var(--dsw-elevation-prominent, 0 8px 28px rgba(0,0,0,0.28))', opacity: open ? 1 : 0, transition: 'opacity 120ms ease' });
-      const panel = h('div', { ref: (node) => setAt(node), role: 'dialog', 'aria-label': '内存构成', style: panelStyle }, head, list, foot);
+      const panel = h('div', { ref: (node) => setAt(node), role: 'dialog', 'aria-label': '内存构成', style: panelStyle }, head, list);
       return ReactDOM && typeof ReactDOM.createPortal === 'function' && typeof document !== 'undefined' && document.body
         ? ReactDOM.createPortal(panel, document.body)
         : panel;
