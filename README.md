@@ -10,6 +10,15 @@
                                      └─ 起不来时停用元凶（自愈，需手动/循环确认）
 ```
 
+## 装
+
+```sh
+dsh plugin --profile desktop add dsh-lifeguard   # 桌面版
+dsh plugin --profile web add dsh-lifeguard       # dsh web
+```
+
+装完在插件列表里能看到它，之后更新走面板按钮。
+
 ## 装了什么
 
 | 能力 | 入口 |
