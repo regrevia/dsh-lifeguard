@@ -202,3 +202,14 @@ node cli.mjs check .   # 用本插件的守卫预检它自己
 ```
 
 `test/core.test.mjs` 用合成日志样本覆盖三种日志格式、去重、脱敏、规则匹配与预检；`test/defense.test.mjs` 覆盖目标解析、危险写法与放行反例；`test/host.test.mjs` 用假宿主跑三档模式、热重载、PTC 子调用与原会话回传；`test/integration/matrix.mjs` 是真实宿主姿态的端到端矩阵，`cold-install.mjs` 用 `npm pack` 出的 tarball 冷装后启动验证。
+
+## 同一作者的其它插件
+
+这里发布的其它 DSH 插件与各自的安装行：<https://regrevia.com/plugins/>
+
+想把看得见和能动手的一整套一次装齐，一条命令带四个（`envoy-dsh`、`oxrail-dsh`、`dsh-unlag`、`dsh-inner-browser-use`）：
+
+```bash
+dsh plugin --profile desktop add dsh-regrevia
+```
+
